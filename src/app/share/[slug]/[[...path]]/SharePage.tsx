@@ -61,7 +61,8 @@ function getSharePath(pathname: string) {
 
 export function SharePage() {
   const [navCollapsed, setNavCollapsed] = useState(
-    () => typeof window !== 'undefined' && localStorage.getItem('share:navCollapsed') === 'true',
+    // Implet: Kunden sehen die Navigation eingeklappt, bis sie sie selbst aufklappen.
+    () => typeof window !== 'undefined' && localStorage.getItem('share:navCollapsed') !== 'false',
   );
 
   const handleCollapse = (value: boolean) => {
