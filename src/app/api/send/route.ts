@@ -41,7 +41,7 @@ export async function POST(request: Request) {
       link: linkId,
       hostname,
       screen,
-      language,
+      language: payloadLanguage,
       url,
       referrer,
       name,
@@ -57,6 +57,14 @@ export async function POST(request: Request) {
       fcp,
       ttfb,
     } = payload;
+
+    // Implet (16.12.2026): Ein sparsamer Zähler (`data-sparsam`) liest die
+    // Sprache nicht im Browser aus. Dann gilt die erste Sprache aus dem
+    // Accept-Language-Kopf, den der Browser ohnehin mitschickt.
+    const language =
+      payloadLanguage ||
+      request.headers.get('accept-language')?.split(',')[0]?.split(';')[0]?.trim().slice(0, 35) ||
+      undefined;
 
     const sourceId = websiteId || pixelId || linkId;
 

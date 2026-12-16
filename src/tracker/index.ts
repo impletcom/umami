@@ -254,27 +254,12 @@ type MetricEntry = PerformanceEntry & {
   value: number;
 };
 (window => {
-  const {
-    screen: { width, height },
-    navigator: { language, doNotTrack: ndnt, msDoNotTrack: msdnt },
-    location,
-    document,
-    history,
-    top,
-    doNotTrack,
-  } = window;
+  const { location, document, history, top } = window;
   const { currentScript, referrer } = document as TrackerDocument;
   const globalConfig = window.umamiConfig || {};
   if (!currentScript && !globalConfig.websiteId) return;
 
   const { hostname, href, origin } = location;
-
-  let localStorage: Storage | undefined;
-  try {
-    localStorage = href.startsWith('data:') ? undefined : window.localStorage;
-  } catch {
-    /* (DOMException) SecurityError: Access is denied for this document. */
-  }
 
   const _data = 'data-';
   const _false = 'false';
@@ -299,6 +284,29 @@ type MetricEntry = PerformanceEntry & {
     return typeof callback === 'function' ? (callback as BeforeSend) : undefined;
   };
 
+  /*
+   * Implet (16.12.2026): `data-sparsam="true"` liest nichts vom Gerät, was
+   * nicht zwingend nötig ist — keine Bildschirmgröße, keine Browsersprache
+   * (die nimmt der Server aus der Anfrage), kein localStorage, kein
+   * Do-Not-Track-Abfragen im Browser, keine Ladezeit-Messung. Gedacht für die
+   * einwilligungsfreie Reichweitenmessung (§ 25 TDDDG).
+   */
+  const sparsam = config('sparsam') === _true;
+
+  let localStorage: Storage | undefined;
+  if (!sparsam) {
+    try {
+      localStorage = href.startsWith('data:') ? undefined : window.localStorage;
+    } catch {
+      /* (DOMException) SecurityError: Access is denied for this document. */
+    }
+  }
+  const {
+    language,
+    doNotTrack: ndnt,
+    msDoNotTrack: msdnt,
+  } = sparsam ? ({} as TrackerWindow['navigator']) : window.navigator;
+
   const website = config('website-id');
   const hostUrl = config('host-url');
   const distinctId = config('distinct-id') || undefined;
@@ -306,12 +314,12 @@ type MetricEntry = PerformanceEntry & {
   const salt = config('salt') || undefined;
   const saltRotation = config('salt-rotation');
   const autoTrack = config('auto-track') !== _false;
-  const dnt = config('do-not-track') === _true;
+  const dnt = !sparsam && config('do-not-track') === _true;
   const excludeSearch = config('exclude-search') === _true;
   const excludeHash = config('exclude-hash') === _true;
   const domain = config('domains') || '';
   const credentials = (config('fetch-credentials') || 'omit') as RequestCredentials;
-  const perf = config('performance') === _true;
+  const perf = !sparsam && config('performance') === _true;
   const autoPageview = config('auto-pageview') !== _false;
 
   const domains = domain.split(',').map(n => n.trim());
@@ -323,7 +331,7 @@ type MetricEntry = PerformanceEntry & {
   if (!currentScript && !host) return;
 
   const endpoint = `${host.replace(/\/$/, '')}__COLLECT_API_ENDPOINT__`;
-  const screen = `${width}x${height}`;
+  const screen = sparsam ? undefined : `${window.screen.width}x${window.screen.height}`;
   const eventRegex = /data-umami-event-([\w-_]+)/;
   const eventNameAttribute = `${_data}umami-event`;
   const delayDuration = 300;
@@ -371,7 +379,7 @@ type MetricEntry = PerformanceEntry & {
   });
 
   const hasDoNotTrack = () => {
-    const dnt = doNotTrack || ndnt || msdnt;
+    const dnt = window.doNotTrack || ndnt || msdnt;
     return dnt === 1 || dnt === '1' || dnt === 'yes';
   };
 
